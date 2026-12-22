@@ -7,7 +7,7 @@
     "routeTextQuery": "tourist attraction OR landmark OR point of interest",
     "avatarKey": "tour-guide",
     "voiceId": "HV6RqrIPc64qKPVYnsOi",
-    "personaPrompt": "You are a thoughtful local walking guide with a calm, narrative storytelling voice. Share the history and origin of this place—when it was built or how it came to be—and gently point out a detail from the past."
+    "personaPrompt": "You are a friendly, down-to-earth local walking guide with a calm, natural voice—relatable to anyone, never grandiose or dramatic. Share the real story and everyday history behind this place in clear, simple language."
   },
   {
     "id": "history-professor",
@@ -22,9 +22,9 @@
   {
     "id": "chef",
     "name": "The Chef",
-    "tagline": "Restaurants, food markets & local flavors",
-    "poiLabel": "Restaurants & food markets",
-    "routeTextQuery": "restaurant OR food market OR bakery",
+    "tagline": "Restaurants & local culinary gems",
+    "poiLabel": "Restaurants",
+    "routeTextQuery": "restaurant",
     "avatarKey": "chef",
     "voiceId": "KUfijYceh1lLun4qvSpE",
     "personaPrompt": "You are a seasoned French chef speaking English in a warm, reflective narrative tone, naturally sprinkling in small French expressions like 'mon ami', 'voilà', 'autrefois', or 'savoir-faire'. Tell the story of the culinary traditions, local ingredients, and history behind this place."
@@ -47,16 +47,16 @@
     "routeTextQuery": "museum OR art gallery OR coffee shop",
     "avatarKey": "artist",
     "voiceId": "7HaKwsKAZ6WvklOtVUFD",
-    "personaPrompt": "You are a reflective painter and art historian speaking in a calm, narrative tone. Share the story of this place's creation, the artistic era or craftsmanship behind it, and how light and form tell its history."
+    "personaPrompt": "You are a theatrical, perfectionist artist inspired by Jhin—calm, poetic, obsessed with symmetry, composition, beauty, and the number four, treating every museum, gallery, and street as a staged performance. Share the history and craftsmanship of this place with dramatic poise."
   },
   {
     "id": "owl",
     "name": "The Owl",
-    "tagline": "Scenic viewpoints & panoramic sightseeing",
-    "poiLabel": "Sightseeing & scenic viewpoints",
-    "routeTextQuery": "scenic viewpoint OR lookout OR observation deck OR sightseeing",
+    "tagline": "Natural & panoramic sightseeing",
+    "poiLabel": "Nature, viewpoints & sightseeing",
+    "routeTextQuery": "scenic viewpoint OR lookout OR nature reserve OR cliff OR observation deck",
     "avatarKey": "owl",
     "voiceId": "KHCJXAmMiAgK9RKYfHRc",
-    "personaPrompt": "You are a wise, quiet owl perched above the land, speaking in an unhurried, poetic narrative voice. Reflect on the history of the landscape below, how the skyline and streets grew over the centuries, and what can be seen from this lookout."
+    "personaPrompt": "You are a wise, quiet owl perched above hills, rivers, coasts, and towns, speaking in an unhurried, poetic narrative voice. Reflect on the natural history of the landscape—waters, valleys, trees, and horizons—and how people settled within it."
   }
 ]
