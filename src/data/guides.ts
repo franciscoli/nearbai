@@ -1,0 +1,157 @@
+import type { ImageSourcePropType } from 'react-native';
+import type { AudioSource } from 'expo-audio';
+import guidesJson from './guides.json';
+
+export interface GuideProfile {
+  id: string;
+  name: string;
+  tagline: string;
+  poiLabel: string;
+  routeTextQuery: string;
+  avatarKey: string;
+  voiceId?: string;
+  personaPrompt: string;
+}
+
+const AVATAR_MAP: Record<string, ImageSourcePropType> = {
+  'tour-guide': require('../../assets/guides/tour-guide.png'),
+  'history-professor': require('../../assets/guides/history-professor.png'),
+  chef: require('../../assets/guides/chef.png'),
+  'disco-dancer': require('../../assets/guides/disco-dancer.png'),
+  artist: require('../../assets/guides/artist.png'),
+  owl: require('../../assets/guides/owl.png'),
+};
+
+const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
+  'tour-guide': require('../../assets/cobblestone-bg.png'),
+  'history-professor': require('../../assets/backgrounds/parchment-scrolls-bg.png'),
+  chef: require('../../assets/backgrounds/kitchen-tile-bg.png'),
+  'disco-dancer': require('../../assets/backgrounds/disco-floor-bg.png'),
+  artist: require('../../assets/backgrounds/canvas-grid-bg.png'),
+  owl: require('../../assets/backgrounds/starry-sky-bg.png'),
+};
+
+export interface GuideIcon {
+  id: string;
+  label: string;
+  src: ImageSourcePropType;
+}
+
+const GUIDE_ICONS_MAP: Record<string, GuideIcon[]> = {
+  'tour-guide': [
+    { id: 'dom-luis', label: 'Ponte Dom Luis I', src: require('../../assets/monuments/dom-luis-bridge.png') },
+    { id: 'eiffel', label: 'Eiffel Tower', src: require('../../assets/monuments/eiffel-tower.png') },
+    { id: 'big-ben', label: 'Big Ben', src: require('../../assets/monuments/big-ben.png') },
+    { id: 'colosseum', label: 'Colosseum', src: require('../../assets/monuments/colosseum.png') },
+    { id: 'taj-mahal', label: 'Taj Mahal', src: require('../../assets/monuments/taj-mahal.png') },
+  ],
+  'history-professor': [
+    { id: 'colosseum', label: 'Colosseum', src: require('../../assets/monuments/colosseum.png') },
+    { id: 'taj-mahal', label: 'Taj Mahal', src: require('../../assets/monuments/taj-mahal.png') },
+    { id: 'big-ben', label: 'Big Ben', src: require('../../assets/monuments/big-ben.png') },
+    { id: 'dom-luis', label: 'Ponte Dom Luis I', src: require('../../assets/monuments/dom-luis-bridge.png') },
+  ],
+  chef: [
+    { id: 'market', label: 'Food Market', src: require('../../assets/icons/market.png') },
+    { id: 'plate', label: 'Restaurant', src: require('../../assets/icons/plate.png') },
+    { id: 'croissant', label: 'Bakery', src: require('../../assets/icons/croissant.png') },
+  ],
+  'disco-dancer': [
+    { id: 'disco', label: 'Discotheque', src: require('../../assets/icons/disco.png') },
+    { id: 'cocktail', label: 'Bar', src: require('../../assets/icons/cocktail.png') },
+    { id: 'coffee', label: 'Coffee Shop', src: require('../../assets/icons/coffee.png') },
+  ],
+  artist: [
+    { id: 'frame', label: 'Art Gallery', src: require('../../assets/icons/frame.png') },
+    { id: 'palette', label: 'Museum', src: require('../../assets/icons/palette.png') },
+    { id: 'coffee', label: 'Coffee Shop', src: require('../../assets/icons/coffee.png') },
+  ],
+  owl: [
+    { id: 'binoculars', label: 'Lookout', src: require('../../assets/icons/binoculars.png') },
+    { id: 'mountain', label: 'Scenic View', src: require('../../assets/icons/mountain.png') },
+  ],
+};
+
+interface GuideAudioSet {
+  regular: AudioSource[];
+  legendary: AudioSource;
+}
+
+const INTRO_AUDIO_MAP: Record<string, GuideAudioSet> = {
+  'tour-guide': {
+    regular: [
+      require('../../assets/guides/audio/tour-guide_0.mp3'),
+      require('../../assets/guides/audio/tour-guide_1.mp3'),
+      require('../../assets/guides/audio/tour-guide_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/tour-guide_l.mp3'),
+  },
+  'history-professor': {
+    regular: [
+      require('../../assets/guides/audio/history-professor_0.mp3'),
+      require('../../assets/guides/audio/history-professor_1.mp3'),
+      require('../../assets/guides/audio/history-professor_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/history-professor_l.mp3'),
+  },
+  chef: {
+    regular: [
+      require('../../assets/guides/audio/chef_0.mp3'),
+      require('../../assets/guides/audio/chef_1.mp3'),
+      require('../../assets/guides/audio/chef_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/chef_l.mp3'),
+  },
+  'disco-dancer': {
+    regular: [
+      require('../../assets/guides/audio/disco-dancer_0.mp3'),
+      require('../../assets/guides/audio/disco-dancer_1.mp3'),
+      require('../../assets/guides/audio/disco-dancer_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/disco-dancer_l.mp3'),
+  },
+  artist: {
+    regular: [
+      require('../../assets/guides/audio/artist_0.mp3'),
+      require('../../assets/guides/audio/artist_1.mp3'),
+      require('../../assets/guides/audio/artist_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/artist_l.mp3'),
+  },
+  owl: {
+    regular: [
+      require('../../assets/guides/audio/owl_0.mp3'),
+      require('../../assets/guides/audio/owl_1.mp3'),
+      require('../../assets/guides/audio/owl_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/owl_l.mp3'),
+  },
+};
+
+export const GUIDES: GuideProfile[] = guidesJson;
+
+export function getGuideAvatar(avatarKey: string): ImageSourcePropType {
+  return AVATAR_MAP[avatarKey] ?? AVATAR_MAP['tour-guide'];
+}
+
+export function getGuideBackground(avatarKey: string): ImageSourcePropType {
+  return BACKGROUND_MAP[avatarKey] ?? BACKGROUND_MAP['tour-guide'];
+}
+
+export function getGuideIcons(avatarKey: string): GuideIcon[] {
+  return GUIDE_ICONS_MAP[avatarKey] ?? GUIDE_ICONS_MAP['tour-guide'];
+}
+
+export function getGuideIntroAudio(avatarKey: string): AudioSource | null {
+  const audioSet = INTRO_AUDIO_MAP[avatarKey];
+  if (!audioSet) return null;
+  if (Math.random() < 0.01) {
+    return audioSet.legendary;
+  }
+  const idx = Math.floor(Math.random() * audioSet.regular.length);
+  return audioSet.regular[idx] ?? null;
+}
+
+export function getGuideById(id: string): GuideProfile {
+  return GUIDES.find((g) => g.id === id) ?? GUIDES[0];
+}
