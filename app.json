@@ -3,10 +3,14 @@
     "name": "nearbai",
     "slug": "nearby-restaurants",
     "owner": "tilhoss-team",
-    "version": "1.0.0",
+    "version": "0.1.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "androidNavigationBar": {
+      "backgroundColor": "#E6DEC3",
+      "barStyle": "dark-content"
+    },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {

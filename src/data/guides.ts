@@ -20,6 +20,7 @@ const AVATAR_MAP: Record<string, ImageSourcePropType> = {
   'disco-dancer': require('../../assets/guides/disco-dancer.png'),
   artist: require('../../assets/guides/artist.png'),
   owl: require('../../assets/guides/owl.png'),
+  worm: require('../../assets/guides/worm.png'),
 };
 
 const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
@@ -29,6 +30,7 @@ const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
   'disco-dancer': require('../../assets/backgrounds/disco-floor-bg.png'),
   artist: require('../../assets/backgrounds/canvas-grid-bg.png'),
   owl: require('../../assets/backgrounds/starry-sky-bg.png'),
+  worm: require('../../assets/backgrounds/worm-map-bg.png'),
 };
 
 export interface GuideIcon {
@@ -69,6 +71,12 @@ const GUIDE_ICONS_MAP: Record<string, GuideIcon[]> = {
   owl: [
     { id: 'binoculars', label: 'Lookout', src: require('../../assets/icons/binoculars.png') },
     { id: 'mountain', label: 'Scenic View', src: require('../../assets/icons/mountain.png') },
+  ],
+  worm: [
+    { id: 'colosseum', label: 'Colosseum', src: require('../../assets/monuments/colosseum.png') },
+    { id: 'eiffel', label: 'Eiffel Tower', src: require('../../assets/monuments/eiffel-tower.png') },
+    { id: 'big-ben', label: 'Big Ben', src: require('../../assets/monuments/big-ben.png') },
+    { id: 'dom-luis', label: 'Dom Luis I', src: require('../../assets/monuments/dom-luis-bridge.png') },
   ],
 };
 
@@ -136,6 +144,14 @@ const INTRO_AUDIO_MAP: Record<string, GuideAudioSet> = {
       require('../../assets/guides/audio/owl_2.mp3'),
     ],
     legendary: require('../../assets/guides/audio/owl_l.mp3'),
+  },
+  worm: {
+    regular: [
+      require('../../assets/guides/audio/worm_0.mp3'),
+      require('../../assets/guides/audio/worm_1.mp3'),
+      require('../../assets/guides/audio/worm_2.mp3'),
+    ],
+    legendary: require('../../assets/guides/audio/worm_l.mp3'),
   },
 };
 

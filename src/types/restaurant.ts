@@ -17,4 +17,5 @@ export interface Restaurant {
   googleMapsUri?: string;
   photoUrl?: string;
   description?: string;
+  isPostcardMustSee?: boolean;
 }

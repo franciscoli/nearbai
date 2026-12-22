@@ -13,10 +13,20 @@ export function computeWeightedRating(
   minWeightReviews = 50
 ): number {
   if (rating <= 0 || reviewCount <= 0) return 0;
-  return (
+  const bayesian =
     (reviewCount / (reviewCount + minWeightReviews)) * rating +
-    (minWeightReviews / (reviewCount + minWeightReviews)) * priorMean
-  );
+    (minWeightReviews / (reviewCount + minWeightReviews)) * priorMean;
+  const popularityBonus = Math.log10(reviewCount + 1) * 0.08;
+  return bayesian + popularityBonus;
+}
+
+function getMedian(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
 }
 
 export function rankTopPlaces<T extends Pick<Restaurant, 'rating' | 'userRatingCount'>>(
@@ -25,17 +35,22 @@ export function rankTopPlaces<T extends Pick<Restaurant, 'rating' | 'userRatingC
 ): T[] {
   const { minReviews = 20, limit = 10 } = options;
 
-  const eligible = places.filter(
-    (p) => typeof p.rating === 'number' && (p.userRatingCount ?? 0) >= minReviews
-  );
+  const rated = places.filter((p) => typeof p.rating === 'number');
+  const counts = rated.map((p) => p.userRatingCount ?? 0).filter((c) => c > 0);
+  const medianCount = getMedian(counts);
 
-  // If strict threshold filters out everything, fall back to any rated places
-  const pool = eligible.length > 0 ? eligible : places.filter((p) => typeof p.rating === 'number');
+  // Adapt review threshold & weight to local density (big city vs. remote village)
+  const adaptiveMinReviews =
+    medianCount >= 300 ? Math.max(minReviews, 80) : medianCount >= 50 ? minReviews : 3;
+  const adaptiveWeightM = Math.max(30, Math.min(800, Math.round(medianCount * 0.5)));
+
+  const eligible = rated.filter((p) => (p.userRatingCount ?? 0) >= adaptiveMinReviews);
+  const pool = eligible.length > 0 ? eligible : rated;
 
   return [...pool]
     .sort((a, b) => {
-      const scoreA = computeWeightedRating(a.rating, a.userRatingCount);
-      const scoreB = computeWeightedRating(b.rating, b.userRatingCount);
+      const scoreA = computeWeightedRating(a.rating, a.userRatingCount, 4.0, adaptiveWeightM);
+      const scoreB = computeWeightedRating(b.rating, b.userRatingCount, 4.0, adaptiveWeightM);
       return scoreB - scoreA;
     })
     .slice(0, limit);

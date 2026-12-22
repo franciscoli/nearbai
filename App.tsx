@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Animated,
+  BackHandler,
   Easing,
   FlatList,
   Image,
@@ -20,11 +21,14 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as Location from 'expo-location';
+import { NavigationBar } from 'expo-navigation-bar';
 import * as Speech from 'expo-speech';
+import appConfig from './app.json';
 import { CloudRevealOverlay } from './src/components/CloudRevealOverlay';
 import { DynamicGuideButton } from './src/components/DynamicGuideButton';
+import { PostcardPoiCard } from './src/components/PostcardPoiCard';
 import { RestaurantCard } from './src/components/RestaurantCard';
 import { RouteMap } from './src/components/RouteMap';
 import {
@@ -36,11 +40,16 @@ import {
   getGuideIntroAudio,
 } from './src/data/guides';
 import { synthesizeMonumentSpeech } from './src/services/elevenLabsApi';
-import { generateMonumentStory } from './src/services/geminiApi';
+import {
+  answerMonumentFollowUp,
+  curatePostcardMustSees,
+  generateMonumentStory,
+} from './src/services/geminiApi';
 import {
   fetchNearbyRestaurants,
   fetchPlacesAlongRoute,
   PLACE_CATEGORIES,
+  resolvePostcardPlaces,
 } from './src/services/placesApi';
 import { computeRoute, formatDuration, type RouteResult } from './src/services/routesApi';
 import { getThemeColors, PAPER_FONTS, type ThemeColors } from './src/theme/paperMap';
@@ -102,6 +111,12 @@ export default function App() {
   const theme = getThemeColors(selectedGuideId);
   const styles = useMemo(() => createStyles(theme), [theme]);
 
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    NavigationBar.setStyle(isDisco ? 'light' : 'dark');
+    NavigationBar.setHidden(true);
+  }, [isDisco]);
+
   const navigateTo = useCallback(
     (nextScreen: 'home' | 'explore' | 'route' | 'guides', direction?: 'forward' | 'back') => {
       setError(null);
@@ -141,6 +156,9 @@ export default function App() {
   const [showKeyInput, setShowKeyInput] = useState<boolean>(
     !ENV_API_KEY || ENV_API_KEY === 'your_google_places_api_key_here'
   );
+  const [showVersionSignature, setShowVersionSignature] = useState<boolean>(false);
+  const apiKeyTapCountRef = useRef<number>(0);
+  const apiKeyTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loadingLocation, setLoadingLocation] = useState<boolean>(false);
@@ -159,15 +177,48 @@ export default function App() {
   const [loadingRoute, setLoadingRoute] = useState<boolean>(false);
   const [routeMonuments, setRouteMonuments] = useState<Restaurant[]>([]);
   const [selectedMonumentIds, setSelectedMonumentIds] = useState<string[]>([]);
+  const [includeWormPostcards, setIncludeWormPostcards] = useState<boolean>(false);
+  const [postcardCity, setPostcardCity] = useState<string | null>(null);
+  const [postcardError, setPostcardError] = useState<string | null>(null);
+  const [loadingPostcards, setLoadingPostcards] = useState<boolean>(false);
   const [minStars, setMinStars] = useState<number>(0);
+  const [poiListTab, setPoiListTab] = useState<'route' | 'postcards'>('route');
   const [inspectedPoi, setInspectedPoi] = useState<Restaurant | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (inspectedPoi) {
+        setInspectedPoi(null);
+        return true;
+      }
+      if (screen === 'guides') {
+        navigateTo(guidesReturnTo, 'back');
+        return true;
+      }
+      if (screen !== 'home') {
+        navigateTo('home', 'back');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [inspectedPoi, screen, guidesReturnTo, navigateTo]);
   const [poiLimit, setPoiLimit] = useState<number>(10);
   const [routeRangeInput, setRouteRangeInput] = useState<string>('0.5');
   const [loadingMonuments, setLoadingMonuments] = useState<boolean>(false);
   const [isTrackingRoute, setIsTrackingRoute] = useState<boolean>(false);
   const [liveUserLocation, setLiveUserLocation] = useState<Coordinates | null>(null);
   const [arrivedBanner, setArrivedBanner] = useState<string | null>(null);
-  const [monumentStory, setMonumentStory] = useState<{ name: string; text: string } | null>(null);
+  const [monumentStory, setMonumentStory] = useState<{
+    name: string;
+    address?: string;
+    description?: string;
+    text: string;
+    isPostcard?: boolean;
+  } | null>(null);
+  const [followUpInput, setFollowUpInput] = useState<string>('');
+  const [loadingFollowUp, setLoadingFollowUp] = useState<boolean>(false);
   const [loadingStory, setLoadingStory] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [nearestMonument, setNearestMonument] = useState<{
@@ -182,6 +233,10 @@ export default function App() {
   const guidePlayer = useAudioPlayer(null);
   const guidePlayerStatus = useAudioPlayerStatus(guidePlayer);
   const introPlayer = useAudioPlayer(null);
+
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (guidePlayerStatus.didJustFinish) {
@@ -411,7 +466,8 @@ export default function App() {
   const handleFindMonumentsAlongRoute = async (
     overrideRangeKm?: number,
     overridePoiFilterId?: string,
-    overrideLimit?: number
+    overrideLimit?: number,
+    overrideIncludeWorm?: boolean
   ) => {
     if (!routeResult?.encodedPolyline || !routeEndpoints) return;
     const rangeKm = overrideRangeKm ?? parsedRouteRangeKm;
@@ -427,32 +483,121 @@ export default function App() {
         ? activeFilter.textQuery
         : selectedGuide.routeTextQuery;
     const targetLimit = overrideLimit ?? poiLimit;
+    const shouldIncludeWorm =
+      selectedGuide.id === 'worm' || (overrideIncludeWorm ?? includeWormPostcards);
 
     setLoadingMonuments(true);
+    setLoadingPostcards(shouldIncludeWorm);
+    if (!shouldIncludeWorm) {
+      setPostcardCity(null);
+    }
+    setPostcardError(null);
     setError(null);
     try {
-      const monuments = await fetchPlacesAlongRoute({
-        encodedPolyline: routeResult.encodedPolyline,
-        origin: routeEndpoints.origin,
-        routePath: routeResult.path,
-        maxDistanceFromRouteKm: rangeKm,
-        textQuery,
-        limit: targetLimit,
-        apiKey,
-      });
-      setRouteMonuments(monuments);
+      const effectiveGeminiKey =
+        geminiApiKey.trim() && geminiApiKey.trim() !== 'your_gemini_api_key_here'
+          ? geminiApiKey
+          : apiKey;
+
+      const postcardPromise = (async (): Promise<Restaurant[]> => {
+        if (!shouldIncludeWorm) return [];
+        try {
+          let city = '';
+          let country = '';
+          try {
+            const [geo] = await Location.reverseGeocodeAsync(routeEndpoints.origin);
+            city = geo?.city || geo?.subregion || geo?.region || '';
+            country = geo?.country || '';
+          } catch {
+            // Device geocoder may fail without GPS permission; fall back to Nominatim
+          }
+
+          if (!city) {
+            const nomRes = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${routeEndpoints.origin.latitude}&lon=${routeEndpoints.origin.longitude}`,
+              { headers: { 'User-Agent': 'nearbai-app/1.0' } }
+            );
+            if (nomRes.ok) {
+              const nomData = (await nomRes.json()) as {
+                address?: { city?: string; town?: string; village?: string; county?: string; country?: string };
+              };
+              city =
+                nomData.address?.city ||
+                nomData.address?.town ||
+                nomData.address?.village ||
+                nomData.address?.county ||
+                '';
+              country = nomData.address?.country || country;
+            }
+          }
+
+          if (!city) {
+            setPostcardError('Could not detect city for postcard spots.');
+            return [];
+          }
+
+          setPostcardCity(city);
+          const names = await curatePostcardMustSees({
+            city,
+            country,
+            apiKey: effectiveGeminiKey,
+          });
+          return await resolvePostcardPlaces({
+            names,
+            city,
+            center: routeEndpoints.origin,
+            routePath: routeResult.path,
+            apiKey,
+          });
+        } catch (err) {
+          setPostcardError(
+            err instanceof Error ? err.message : 'Worm could not fetch postcard spots.'
+          );
+          return [];
+        } finally {
+          setLoadingPostcards(false);
+        }
+      })();
+
+      const [monuments, postcards] = await Promise.all([
+        fetchPlacesAlongRoute({
+          encodedPolyline: routeResult.encodedPolyline,
+          origin: routeEndpoints.origin,
+          routePath: routeResult.path,
+          maxDistanceFromRouteKm: rangeKm,
+          textQuery,
+          limit: targetLimit,
+          apiKey,
+        }),
+        postcardPromise,
+      ]);
+
+      const postcardIds = new Set(postcards.map((p) => p.id));
+      const merged = [
+        ...postcards,
+        ...monuments.filter((m) => !postcardIds.has(m.id)),
+      ];
+
+      setRouteMonuments(merged);
+      const regularDefaults = merged.filter((m) => !m.isPostcardMustSee).slice(0, 5).map((m) => m.id);
       setSelectedMonumentIds((prev) => {
         if (overrideLimit && prev.length > 0) {
-          const validIds = new Set(monuments.map((m) => m.id));
+          const validIds = new Set(merged.map((m) => m.id));
           const kept = prev.filter((id) => validIds.has(id));
-          return kept.length > 0 ? kept : monuments.slice(0, 5).map((m) => m.id);
+          return kept.length > 0 ? kept : regularDefaults;
         }
-        return monuments.slice(0, 5).map((m) => m.id);
+        return regularDefaults;
       });
+      if (selectedGuide.id === 'worm' && postcards.length > 0) {
+        setPoiListTab('postcards');
+      } else if (postcards.length === 0) {
+        setPoiListTab('route');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to find places along route.');
     } finally {
       setLoadingMonuments(false);
+      setLoadingPostcards(false);
     }
   };
 
@@ -517,9 +662,13 @@ export default function App() {
     setActivePinTarget('origin');
   };
 
-  const displayedMonuments = routeMonuments.filter(
+  const starFilteredMonuments = routeMonuments.filter(
     (m) => minStars === 0 || (m.rating ?? 0) >= minStars
   );
+  const regularPois = starFilteredMonuments.filter((m) => !m.isPostcardMustSee);
+  const postcardPois = starFilteredMonuments.filter((m) => m.isPostcardMustSee);
+  const displayedMonuments =
+    poiListTab === 'postcards' && postcardPois.length > 0 ? postcardPois : regularPois;
 
   const getOrderedSelectedMonuments = useCallback(() => {
     const selected = routeMonuments.filter((m) => selectedMonumentIds.includes(m.id));
@@ -541,14 +690,20 @@ export default function App() {
   }, [guidePlayer]);
 
   const speakStory = useCallback(
-    async (text: string, preloadedAudioUri?: string) => {
+    async (text: string, preloadedAudioUri?: string, overrideVoiceId?: string) => {
       stopStoryAudio();
       setIsSpeaking(true);
 
       if (preloadedAudioUri) {
         try {
           guidePlayer.replace({ uri: preloadedAudioUri });
-          guidePlayer.play();
+          setTimeout(() => {
+            try {
+              guidePlayer.play();
+            } catch {
+              // ignore
+            }
+          }, 80);
           return;
         } catch {
           // fall through to synthesize or device voice
@@ -561,10 +716,16 @@ export default function App() {
           const audioUri = await synthesizeMonumentSpeech({
             text,
             apiKey: trimmedElevenKey,
-            voiceId: selectedGuide.voiceId,
+            voiceId: overrideVoiceId ?? selectedGuide.voiceId,
           });
           guidePlayer.replace({ uri: audioUri });
-          guidePlayer.play();
+          setTimeout(() => {
+            try {
+              guidePlayer.play();
+            } catch {
+              // ignore
+            }
+          }, 80);
           return;
         } catch (err) {
           setError(
@@ -598,11 +759,18 @@ export default function App() {
       const trimmedElevenKey = elevenLabsApiKey.trim();
 
       const promise = (async () => {
+        const persona = monument.isPostcardMustSee
+          ? getGuideById('worm').personaPrompt
+          : selectedGuide.personaPrompt;
+        const voice = monument.isPostcardMustSee
+          ? getGuideById('worm').voiceId ?? selectedGuide.voiceId
+          : selectedGuide.voiceId;
+
         const text = await generateMonumentStory({
           monumentName: monument.name,
           address: monument.address,
           description: monument.description,
-          personaPrompt: selectedGuide.personaPrompt,
+          personaPrompt: persona,
           apiKey: effectiveGeminiKey,
         });
 
@@ -612,7 +780,7 @@ export default function App() {
             audioUri = await synthesizeMonumentSpeech({
               text,
               apiKey: trimmedElevenKey,
-              voiceId: selectedGuide.voiceId,
+              voiceId: voice,
             });
           } catch {
             // Will fall back to device voice on arrival if needed
@@ -635,8 +803,18 @@ export default function App() {
       setLoadingStory(true);
       try {
         const { text, audioUri } = await prefetchMonumentGuide(monument);
-        setMonumentStory({ name: monument.name, text });
-        void speakStory(text, audioUri);
+        setMonumentStory({
+          name: monument.name,
+          address: monument.address,
+          description: monument.description,
+          text,
+          isPostcard: Boolean(monument.isPostcardMustSee),
+        });
+        setFollowUpInput('');
+        const voice = monument.isPostcardMustSee
+          ? getGuideById('worm').voiceId
+          : selectedGuide.voiceId;
+        void speakStory(text, audioUri, voice);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : 'Could not generate Gemini monument story.'
@@ -648,6 +826,39 @@ export default function App() {
     [prefetchMonumentGuide, speakStory]
   );
 
+  const handleAskFollowUp = async () => {
+    if (!monumentStory || !followUpInput.trim()) return;
+    const effectiveGeminiKey =
+      geminiApiKey.trim() && geminiApiKey.trim() !== 'your_gemini_api_key_here'
+        ? geminiApiKey
+        : apiKey;
+
+    setLoadingFollowUp(true);
+    setError(null);
+    try {
+      const activeGuideForStory = monumentStory.isPostcard
+        ? getGuideById('worm')
+        : selectedGuide;
+
+      const answer = await answerMonumentFollowUp({
+        monumentName: monumentStory.name,
+        address: monumentStory.address,
+        description: monumentStory.description,
+        personaPrompt: activeGuideForStory.personaPrompt,
+        previousStory: monumentStory.text,
+        question: followUpInput,
+        apiKey: effectiveGeminiKey,
+      });
+      setMonumentStory((prev) => (prev ? { ...prev, text: answer } : null));
+      setFollowUpInput('');
+      void speakStory(answer, undefined, activeGuideForStory.voiceId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to answer follow-up question.');
+    } finally {
+      setLoadingFollowUp(false);
+    }
+  };
+
   const checkMonumentProximity = useCallback(
     (current: Coordinates, resetAlerted = false) => {
       if (resetAlerted) {
@@ -655,7 +866,9 @@ export default function App() {
         prefetchedGuidesRef.current.clear();
       }
       setLiveUserLocation(current);
-      const targets = getOrderedSelectedMonuments();
+      const targets = routeMonuments.filter(
+        (m) => selectedMonumentIds.includes(m.id) || m.isPostcardMustSee
+      );
       let closest: { name: string; distanceMeters: number } | null = null;
 
       for (const monument of targets) {
@@ -683,7 +896,7 @@ export default function App() {
       }
       setNearestMonument(closest);
     },
-    [getOrderedSelectedMonuments, chimePlayer, prefetchMonumentGuide, triggerMonumentGuide]
+    [routeMonuments, selectedMonumentIds, chimePlayer, prefetchMonumentGuide, triggerMonumentGuide]
   );
 
   useEffect(() => {
@@ -763,6 +976,22 @@ export default function App() {
     Linking.openURL(url);
   };
 
+  const handleApiKeyButtonPress = () => {
+    setShowKeyInput((prev) => !prev);
+    apiKeyTapCountRef.current += 1;
+    if (apiKeyTapTimerRef.current) {
+      clearTimeout(apiKeyTapTimerRef.current);
+    }
+    if (apiKeyTapCountRef.current >= 5) {
+      apiKeyTapCountRef.current = 0;
+      setShowVersionSignature((prev) => !prev);
+      return;
+    }
+    apiKeyTapTimerRef.current = setTimeout(() => {
+      apiKeyTapCountRef.current = 0;
+    }, 1500);
+  };
+
   const isLoading = loadingLocation || loadingPlaces || loadingRoute || loadingMonuments;
 
   return (
@@ -792,10 +1021,22 @@ export default function App() {
                       : 'ROUTE DISCOVERY'}
               </Text>
             </View>
-            <Pressable onPress={() => setShowKeyInput((prev) => !prev)} style={styles.keyToggle}>
+            <Pressable onPress={handleApiKeyButtonPress} style={styles.keyToggle}>
               <Text style={styles.keyToggleText}>{showKeyInput ? 'Hide Key' : 'API Key'}</Text>
             </Pressable>
           </View>
+
+          {showVersionSignature ? (
+            <Pressable
+              onPress={() => setShowVersionSignature(false)}
+              style={styles.versionBanner}
+            >
+              <Text style={styles.versionBannerText}>
+                {appConfig.expo.name} v{appConfig.expo.version} • @{appConfig.expo.owner}
+              </Text>
+              <Text style={styles.versionBannerSub}>Pixel Atlas • Tap to hide</Text>
+            </Pressable>
+          ) : null}
 
           {screen === 'explore' ? (
             <View style={styles.locationRow}>
@@ -1174,10 +1415,11 @@ export default function App() {
                     {debugPointC ? '✓ [DBG] Pin C (Sim)' : '[DBG] Pin C (Sim)'}
                   </Text>
                 </Pressable>
-                {activePinTarget === 'debugC' && getOrderedSelectedMonuments().length > 0 ? (
+                {activePinTarget === 'debugC' &&
+                (displayedMonuments.length > 0 || getOrderedSelectedMonuments().length > 0) ? (
                   <Pressable
                     onPress={() => {
-                      const target = getOrderedSelectedMonuments()[0];
+                      const target = displayedMonuments[0] ?? getOrderedSelectedMonuments()[0];
                       if (target) {
                         setDebugPointC(target.location);
                         checkMonumentProximity(target.location, true);
@@ -1257,7 +1499,10 @@ export default function App() {
                             if (isSpeaking) {
                               stopStoryAudio();
                             } else {
-                              void speakStory(monumentStory.text);
+                              const voice = monumentStory.isPostcard
+                                ? getGuideById('worm').voiceId
+                                : selectedGuide.voiceId;
+                              void speakStory(monumentStory.text, undefined, voice);
                             }
                           }}
                           style={styles.refreshBtn}
@@ -1278,6 +1523,30 @@ export default function App() {
                       </View>
                     </View>
                     <Text style={styles.storyText}>{monumentStory.text}</Text>
+                    <View style={styles.followUpRow}>
+                      <TextInput
+                        value={followUpInput}
+                        onChangeText={setFollowUpInput}
+                        placeholder="Ask a follow-up question..."
+                        placeholderTextColor={theme.inkLight}
+                        editable={!loadingFollowUp}
+                        onSubmitEditing={handleAskFollowUp}
+                        returnKeyType="send"
+                        style={[styles.input, styles.followUpInput]}
+                      />
+                      <Pressable
+                        onPress={handleAskFollowUp}
+                        disabled={loadingFollowUp || !followUpInput.trim()}
+                        style={[
+                          styles.followUpBtn,
+                          (loadingFollowUp || !followUpInput.trim()) && styles.searchBtnDisabled,
+                        ]}
+                      >
+                        <Text style={styles.followUpBtnText}>
+                          {loadingFollowUp ? '...' : 'ASK'}
+                        </Text>
+                      </Pressable>
+                    </View>
                   </View>
                 ) : null}
 
@@ -1388,6 +1657,37 @@ export default function App() {
                         </Pressable>
                       );
                     })}
+                    {selectedGuide.id !== 'worm' ? (
+                      <Pressable
+                        onPress={() => {
+                          const next = !includeWormPostcards;
+                          setIncludeWormPostcards(next);
+                          if (routeMonuments.length > 0) {
+                            void handleFindMonumentsAlongRoute(
+                              undefined,
+                              undefined,
+                              undefined,
+                              next
+                            );
+                          }
+                        }}
+                        style={[
+                          styles.presetChip,
+                          styles.wormChip,
+                          includeWormPostcards && styles.wormChipActive,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.presetChipText,
+                            styles.wormChipText,
+                            includeWormPostcards && styles.wormChipTextActive,
+                          ]}
+                        >
+                          ★ Worm Postcards
+                        </Text>
+                      </Pressable>
+                    ) : null}
                   </View>
 
                   <Text style={styles.coordFieldLabel}>Max distance from path (km)</Text>
@@ -1468,8 +1768,76 @@ export default function App() {
                     </Text>
                   </Pressable>
 
+                  {loadingPostcards ||
+                  postcardCity ||
+                  postcardError ||
+                  displayedMonuments.some((m) => m.isPostcardMustSee) ? (
+                    <View style={styles.wormBanner}>
+                      <Image
+                        source={require('./assets/guides/worm.png')}
+                        style={styles.wormBannerAvatar}
+                        resizeMode="contain"
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.wormBannerTitle}>
+                          {loadingPostcards
+                            ? 'THE WORM & FIPS ARE CHECKING POSTCARDS...'
+                            : `WORM & FIPS'S POSTCARD MUST-SEES${
+                                postcardCity ? ` IN ${postcardCity.toUpperCase()}` : ''
+                              }`}
+                        </Text>
+                        <Text style={styles.wormBannerSub}>
+                          {loadingPostcards
+                            ? 'Asking an old traveller about the city highlights...'
+                            : postcardError
+                              ? postcardError
+                              : 'Shining silver cards hold a past-life story when you get close.'}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+
                   {routeMonuments.length > 0 ? (
                     <View style={{ marginTop: 12 }}>
+                      {postcardPois.length > 0 ? (
+                        <View style={styles.poiTabRow}>
+                          <Pressable
+                            onPress={() => setPoiListTab('route')}
+                            style={[
+                              styles.poiTabBtn,
+                              poiListTab === 'route' && styles.poiTabBtnActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.poiTabText,
+                                poiListTab === 'route' && styles.poiTabTextActive,
+                              ]}
+                            >
+                              Route Places ({regularPois.length})
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            onPress={() => setPoiListTab('postcards')}
+                            style={[
+                              styles.poiTabBtn,
+                              styles.wormChip,
+                              poiListTab === 'postcards' && styles.wormChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.poiTabText,
+                                styles.wormChipText,
+                                poiListTab === 'postcards' && styles.wormChipTextActive,
+                              ]}
+                            >
+                              ★ Postcards ({postcardPois.length})
+                            </Text>
+                          </Pressable>
+                        </View>
+                      ) : null}
+
                       {displayedMonuments.length === 0 ? (
                         <Text style={styles.routeSubMeta}>
                           No places match {minStars}★+. Lower the star filter or load more.
@@ -1477,6 +1845,20 @@ export default function App() {
                       ) : null}
                       {displayedMonuments.map((m, idx) => {
                         const active = selectedMonumentIds.includes(m.id);
+                        if (m.isPostcardMustSee) {
+                          return (
+                            <PostcardPoiCard
+                              key={m.id}
+                              poi={m}
+                              index={idx}
+                              active={active}
+                              theme={theme}
+                              onToggle={() => handleToggleMonument(m.id)}
+                              onInspect={() => setInspectedPoi(m)}
+                              onDiscard={() => handleDiscardPoi(m.id)}
+                            />
+                          );
+                        }
                         return (
                           <View
                             key={m.id}
@@ -1788,6 +2170,46 @@ function createStyles(theme: ThemeColors) {
     borderTopWidth: 2,
     borderTopColor: theme.ink,
   },
+  wormChip: {
+    backgroundColor: '#CBD5E1',
+    borderColor: '#64748B',
+  },
+  wormChipActive: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#00D9F5',
+    borderWidth: 2.5,
+  },
+  wormChipText: {
+    color: '#1E293B',
+  },
+  wormChipTextActive: {
+    color: '#0F172A',
+  },
+  poiTabRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  poiTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderWidth: 2,
+    borderColor: theme.rule,
+    backgroundColor: theme.paperFold,
+    alignItems: 'center',
+  },
+  poiTabBtnActive: {
+    backgroundColor: theme.forest,
+  },
+  poiTabText: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.ink,
+  },
+  poiTabTextActive: {
+    color: theme.onAccent,
+  },
   heroBadge: {
     fontFamily: PAPER_FONTS.mono,
     fontSize: 10,
@@ -1827,6 +2249,28 @@ function createStyles(theme: ThemeColors) {
     fontSize: 11,
     fontWeight: '700',
     color: theme.ink,
+  },
+  versionBanner: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: theme.brassLight,
+    borderWidth: 2,
+    borderColor: theme.ink,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  versionBannerText: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.ink,
+  },
+  versionBannerSub: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 9,
+    color: theme.inkMuted,
   },
   modeTabs: {
     flexDirection: 'row',
@@ -2180,6 +2624,37 @@ function createStyles(theme: ThemeColors) {
     fontWeight: '700',
     color: theme.ink,
   },
+  wormBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+    padding: 10,
+    backgroundColor: theme.paperFold,
+    borderWidth: 2,
+    borderColor: theme.rule,
+    borderLeftWidth: 5,
+    borderLeftColor: theme.brass,
+  },
+  wormBannerAvatar: {
+    width: 40,
+    height: 40,
+    borderWidth: 2,
+    borderColor: theme.rule,
+    backgroundColor: theme.paperSheet,
+  },
+  wormBannerTitle: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.ink,
+  },
+  wormBannerSub: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 10,
+    color: theme.inkMuted,
+    marginTop: 2,
+  },
   discardPoiBar: {
     width: 34,
     borderLeftWidth: 2,
@@ -2382,6 +2857,32 @@ function createStyles(theme: ThemeColors) {
     color: theme.ink,
     lineHeight: 18,
     marginTop: 6,
+  },
+  followUpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 10,
+  },
+  followUpInput: {
+    flex: 1,
+    paddingVertical: 7,
+    fontSize: 12,
+  },
+  followUpBtn: {
+    backgroundColor: theme.forest,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 2,
+    borderColor: theme.rule,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  followUpBtnText: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.onAccent,
   },
   locationRow: {
     flexDirection: 'row',

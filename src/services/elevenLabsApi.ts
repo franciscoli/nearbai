@@ -57,6 +57,9 @@ export async function synthesizeMonumentSpeech({
   }
 
   const buffer = await response.arrayBuffer();
+  if (!buffer || buffer.byteLength === 0) {
+    throw new Error('ElevenLabs returned empty audio data.');
+  }
 
   if (Platform.OS === 'web') {
     const blob = new Blob([buffer], { type: 'audio/mpeg' });
@@ -64,6 +67,7 @@ export async function synthesizeMonumentSpeech({
   }
 
   const file = new File(Paths.cache, `monument-guide-${Date.now()}.mp3`);
+  file.create({ overwrite: true });
   file.write(new Uint8Array(buffer));
   return file.uri;
 }
