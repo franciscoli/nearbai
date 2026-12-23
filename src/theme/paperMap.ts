@@ -57,8 +57,29 @@ export const DISCO_COLORS: ThemeColors = {
   brassLight: '#3D2E10',
 };
 
+export const OWL_COLORS: ThemeColors = {
+  parchment: '#11241E',
+  paperSheet: '#1A352C',
+  paperFold: '#24493D',
+  ink: '#F4EFE0',
+  inkMuted: '#C3D8CE',
+  inkLight: '#8EB0A0',
+  rule: '#E09F3E',
+  ruleDark: '#F59E0B',
+  shadow: '#07120E',
+  onAccent: '#11241E',
+  forest: '#34D399',
+  forestLight: '#134E3A',
+  terracotta: '#F59E0B',
+  terracottaLight: '#422B0B',
+  brass: '#FBBF24',
+  brassLight: '#3A2D0C',
+};
+
 export function getThemeColors(guideId: string): ThemeColors {
-  return guideId === 'disco-dancer' ? DISCO_COLORS : PAPER_COLORS;
+  if (guideId === 'disco-dancer') return DISCO_COLORS;
+  if (guideId === 'owl') return OWL_COLORS;
+  return PAPER_COLORS;
 }
 
 const PIXEL_MONO = Platform.select({

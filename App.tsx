@@ -39,6 +39,7 @@ import {
   getGuideById,
   getGuideIcons,
   getGuideIntroAudio,
+  getGuideNearbyTypes,
   getGuideTalkingAvatar,
   getGuideThinkingPhrase,
 } from './src/data/guides';
@@ -130,12 +131,27 @@ function TalkingGuideAvatar({
         borderWidth: 2,
         borderColor: theme.ink,
         backgroundColor: theme.parchment,
+        position: 'relative',
       }}
     >
       <Image
-        source={mouthOpen ? getGuideTalkingAvatar(avatarKey) : getGuideAvatar(avatarKey)}
-        style={{ width: '100%', height: '100%' }}
+        source={getGuideAvatar(avatarKey)}
+        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
         resizeMode="contain"
+        fadeDuration={0}
+      />
+      <Image
+        source={getGuideTalkingAvatar(avatarKey)}
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: '100%',
+          height: '100%',
+          opacity: mouthOpen ? 1 : 0,
+        }}
+        resizeMode="contain"
+        fadeDuration={0}
       />
     </View>
   );
@@ -219,14 +235,16 @@ export default function App() {
 
   const selectedGuide = getGuideById(selectedGuideId);
   const isDisco = selectedGuideId === 'disco-dancer';
+  const isOwl = selectedGuideId === 'owl';
+  const isDarkTheme = isDisco || isOwl;
   const theme = getThemeColors(selectedGuideId);
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    NavigationBar.setStyle(isDisco ? 'light' : 'dark');
+    NavigationBar.setStyle(isDarkTheme ? 'light' : 'dark');
     NavigationBar.setHidden(true);
-  }, [isDisco]);
+  }, [isDarkTheme]);
 
   const navigateTo = useCallback(
     (nextScreen: 'home' | 'explore' | 'route' | 'guides', direction?: 'forward' | 'back') => {
@@ -265,7 +283,7 @@ export default function App() {
   const [latInput, setLatInput] = useState<string>('');
   const [lonInput, setLonInput] = useState<string>('');
   const [radiusInput, setRadiusInput] = useState<string>('5');
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(['restaurant']);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(['guide-pick']);
   const [apiKey, setApiKey] = useState<string>(ENV_API_KEY);
   const [geminiApiKey, setGeminiApiKey] = useState<string>(ENV_GEMINI_API_KEY);
   const [elevenLabsApiKey, setElevenLabsApiKey] = useState<string>(ENV_ELEVEN_LABS_API_KEY);
@@ -361,21 +379,39 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (guidePlayerStatus.didJustFinish) {
+    if (
+      guidePlayerStatus.didJustFinish ||
+      (isSpeaking &&
+        !guidePlayerStatus.playing &&
+        guidePlayerStatus.duration > 0 &&
+        guidePlayerStatus.currentTime >= guidePlayerStatus.duration - 0.15)
+    ) {
       setIsSpeaking(false);
     }
-  }, [guidePlayerStatus.didJustFinish]);
+  }, [
+    guidePlayerStatus.didJustFinish,
+    guidePlayerStatus.playing,
+    guidePlayerStatus.currentTime,
+    guidePlayerStatus.duration,
+    isSpeaking,
+  ]);
 
   const parsedRadiusKm = Number(radiusInput.replace(',', '.'));
 
   const getIncludedTypes = useCallback(
     (categoryIds: string[]): string[] => {
-      const types = PLACE_CATEGORIES.filter((cat) => categoryIds.includes(cat.id)).flatMap(
-        (cat) => cat.includedTypes
+      const types: string[] = [];
+      if (categoryIds.includes('guide-pick')) {
+        types.push(...getGuideNearbyTypes(selectedGuideId));
+      }
+      types.push(
+        ...PLACE_CATEGORIES.filter((cat) => categoryIds.includes(cat.id)).flatMap(
+          (cat) => cat.includedTypes
+        )
       );
-      return types.length > 0 ? Array.from(new Set(types)) : ['restaurant'];
+      return types.length > 0 ? Array.from(new Set(types)) : getGuideNearbyTypes(selectedGuideId);
     },
-    []
+    [selectedGuideId]
   );
 
   const searchRestaurants = useCallback(
@@ -1167,7 +1203,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style={isDisco ? 'light' : 'dark'} />
+      <StatusBar style={isDarkTheme ? 'light' : 'dark'} />
       <View style={styles.container}>
         <View style={styles.header}>
           <View style={styles.titleRow}>
@@ -1502,6 +1538,22 @@ export default function App() {
 
           <Text style={styles.label}>Place types</Text>
           <View style={styles.presetRow}>
+            <Pressable
+              onPress={() => handleToggleCategory('guide-pick')}
+              style={[
+                styles.presetChip,
+                selectedCategories.includes('guide-pick') && styles.presetChipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.presetChipText,
+                  selectedCategories.includes('guide-pick') && styles.presetChipTextActive,
+                ]}
+              >
+                Guide Pick
+              </Text>
+            </Pressable>
             {PLACE_CATEGORIES.map((category) => {
               const active = selectedCategories.includes(category.id);
               return (
@@ -1709,6 +1761,7 @@ export default function App() {
               userLocation={debugPointC ?? liveUserLocation ?? location}
               followUser={isTrackingRoute}
               isDisco={isDisco}
+              isOwl={isOwl}
               theme={theme}
               onMapPress={
                 !isTrackingRoute || activePinTarget === 'debugC' ? handleMapPress : undefined

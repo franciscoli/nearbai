@@ -227,6 +227,21 @@ export function getGuideIntroAudio(avatarKey: string): AudioSource | null {
   return audioSet.regular[idx] ?? null;
 }
 
+const GUIDE_NEARBY_TYPES_MAP: Record<string, string[]> = {
+  'tour-guide': ['tourist_attraction', 'historical_landmark'],
+  'history-professor': ['historical_landmark', 'monument', 'museum'],
+  chef: ['restaurant'],
+  'disco-dancer': ['bar', 'night_club'],
+  artist: ['museum', 'art_gallery', 'cafe'],
+  owl: ['park', 'tourist_attraction'],
+  worm: ['tourist_attraction', 'historical_landmark', 'monument'],
+  'energy-vampire': ['cafe', 'coffee_shop'],
+};
+
+export function getGuideNearbyTypes(guideId: string): string[] {
+  return GUIDE_NEARBY_TYPES_MAP[guideId] ?? GUIDE_NEARBY_TYPES_MAP['tour-guide'];
+}
+
 export function getGuideById(id: string): GuideProfile {
   return GUIDES.find((g) => g.id === id) ?? GUIDES[0];
 }

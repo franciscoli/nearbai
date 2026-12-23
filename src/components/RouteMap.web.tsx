@@ -21,6 +21,7 @@ interface RouteMapProps {
   userLocation?: Coordinates | null;
   followUser?: boolean;
   isDisco?: boolean;
+  isOwl?: boolean;
   theme?: ThemeColors;
   onMapPress?: (coords: Coordinates) => void;
 }

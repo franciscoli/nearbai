@@ -22,6 +22,7 @@ interface RouteMapProps {
   userLocation?: Coordinates | null;
   followUser?: boolean;
   isDisco?: boolean;
+  isOwl?: boolean;
   theme?: ThemeColors;
   onMapPress?: (coords: Coordinates) => void;
 }
@@ -48,6 +49,16 @@ const DISCO_MAP_STYLE = [
   { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0b182e' }] },
 ];
 
+const OWL_MAP_STYLE = [
+  { elementType: 'geometry', stylers: [{ color: '#11241e' }] },
+  { elementType: 'labels.text.fill', stylers: [{ color: '#f4efe0' }] },
+  { elementType: 'labels.text.stroke', stylers: [{ color: '#07120e' }] },
+  { featureType: 'poi.park', elementType: 'geometry', stylers: [{ color: '#1b4332' }] },
+  { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#24493d' }] },
+  { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#6b4c1e' }] },
+  { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0d2633' }] },
+];
+
 export function RouteMap({
   origin,
   destination,
@@ -58,6 +69,7 @@ export function RouteMap({
   userLocation,
   followUser = false,
   isDisco = false,
+  isOwl = false,
   theme = PAPER_COLORS,
   onMapPress,
 }: RouteMapProps) {
@@ -139,8 +151,8 @@ export function RouteMap({
         ref={mapRef}
         style={styles.map}
         initialRegion={initialRegion}
-        customMapStyle={isDisco ? DISCO_MAP_STYLE : PAPER_MAP_STYLE}
-        userInterfaceStyle={isDisco ? 'dark' : 'light'}
+        customMapStyle={isDisco ? DISCO_MAP_STYLE : isOwl ? OWL_MAP_STYLE : PAPER_MAP_STYLE}
+        userInterfaceStyle={isDisco || isOwl ? 'dark' : 'light'}
         showsUserLocation
         showsCompass={false}
         onPress={handlePress}
@@ -193,7 +205,7 @@ export function RouteMap({
         ))}
         {path.length > 1 ? (
           <Polyline
-            key={`route-${path.length}-${waypoints.length}-${isDisco ? 'd' : 'p'}`}
+            key={`route-${path.length}-${waypoints.length}-${isDisco ? 'd' : isOwl ? 'o' : 'p'}`}
             coordinates={path}
             strokeColor={theme.terracotta}
             strokeWidth={4}
