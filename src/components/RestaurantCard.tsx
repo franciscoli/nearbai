@@ -7,6 +7,7 @@ import { formatDistance } from '../utils/distance';
 interface RestaurantCardProps {
   restaurant: Restaurant;
   theme?: ThemeColors;
+  onRouteThere?: () => void;
 }
 
 const PRICE_MAP: Record<string, string> = {
@@ -17,7 +18,11 @@ const PRICE_MAP: Record<string, string> = {
   PRICE_LEVEL_VERY_EXPENSIVE: '$$$$',
 };
 
-export function RestaurantCard({ restaurant, theme = PAPER_COLORS }: RestaurantCardProps) {
+export function RestaurantCard({
+  restaurant,
+  theme = PAPER_COLORS,
+  onRouteThere,
+}: RestaurantCardProps) {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const openInMaps = () => {
     if (restaurant.googleMapsUri) {
@@ -80,6 +85,12 @@ export function RestaurantCard({ restaurant, theme = PAPER_COLORS }: RestaurantC
       <Text style={styles.address} numberOfLines={2}>
         ⌖ {restaurant.address}
       </Text>
+
+      {onRouteThere ? (
+        <Pressable onPress={onRouteThere} style={styles.routeBtn}>
+          <Text style={styles.routeBtnText}>ROUTE ME THERE →</Text>
+        </Pressable>
+      ) : null}
     </Pressable>
   );
 }
@@ -208,6 +219,22 @@ function createStyles(theme: ThemeColors) {
       fontSize: 11,
       color: theme.inkLight,
       lineHeight: 16,
+    },
+    routeBtn: {
+      marginTop: 10,
+      backgroundColor: theme.terracotta,
+      borderWidth: 2,
+      borderColor: theme.rule,
+      paddingVertical: 8,
+      paddingHorizontal: 12,
+      alignItems: 'center',
+    },
+    routeBtnText: {
+      fontFamily: PAPER_FONTS.mono,
+      fontSize: 11,
+      fontWeight: '700',
+      color: theme.onAccent,
+      letterSpacing: 0.6,
     },
   });
 }

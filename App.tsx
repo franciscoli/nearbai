@@ -28,7 +28,8 @@ import * as Speech from 'expo-speech';
 import appConfig from './app.json';
 import { CloudRevealOverlay } from './src/components/CloudRevealOverlay';
 import { DynamicGuideButton } from './src/components/DynamicGuideButton';
-import { PostcardPoiCard } from './src/components/PostcardPoiCard';
+import { PostcardPoiCard, type BatteryStyle } from './src/components/PostcardPoiCard';
+import { RadarRevealOverlay } from './src/components/RadarRevealOverlay';
 import { RestaurantCard } from './src/components/RestaurantCard';
 import { RouteMap } from './src/components/RouteMap';
 import {
@@ -39,6 +40,7 @@ import {
   getGuideIcons,
   getGuideIntroAudio,
   getGuideTalkingAvatar,
+  getGuideThinkingPhrase,
 } from './src/data/guides';
 import { synthesizeMonumentSpeech } from './src/services/elevenLabsApi';
 import {
@@ -139,7 +141,7 @@ function TalkingGuideAvatar({
   );
 }
 
-function PixelFollowUpLoader({ theme }: { theme: ThemeColors }) {
+function PixelFollowUpLoader({ theme, phrase }: { theme: ThemeColors; phrase: string }) {
   const stepAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -190,14 +192,16 @@ function PixelFollowUpLoader({ theme }: { theme: ThemeColors }) {
       })}
       <Text
         style={{
+          flex: 1,
           fontFamily: PAPER_FONTS.mono,
           fontSize: 10,
           fontWeight: '700',
           color: theme.ink,
-          letterSpacing: 0.5,
+          letterSpacing: 0.3,
         }}
+        numberOfLines={2}
       >
-        GENERATING VOICE & REPLY...
+        {phrase}
       </Text>
     </View>
   );
@@ -205,10 +209,11 @@ function PixelFollowUpLoader({ theme }: { theme: ThemeColors }) {
 
 export default function App() {
   const [screen, setScreen] = useState<'home' | 'explore' | 'route' | 'guides'>('home');
-  const [guidesReturnTo, setGuidesReturnTo] = useState<'home' | 'route'>('home');
+  const [guidesReturnTo, setGuidesReturnTo] = useState<'home' | 'route' | 'explore'>('home');
   const [selectedGuideId, setSelectedGuideId] = useState<string>('tour-guide');
   const [routePoiFilterId, setRoutePoiFilterId] = useState<string>('guide');
   const [showClouds, setShowClouds] = useState<boolean>(false);
+  const [showRadar, setShowRadar] = useState<boolean>(false);
   const navAnim = useRef(new Animated.Value(1)).current;
   const navDirectionRef = useRef<'forward' | 'back'>('forward');
 
@@ -230,8 +235,13 @@ export default function App() {
       navDirectionRef.current = resolvedDir;
       if (nextScreen === 'route' && resolvedDir === 'forward') {
         setShowClouds(true);
+        setShowRadar(false);
+      } else if (nextScreen === 'explore' && resolvedDir === 'forward') {
+        setShowRadar(true);
+        setShowClouds(false);
       } else {
         setShowClouds(false);
+        setShowRadar(false);
       }
       setScreen(nextScreen);
       navAnim.setValue(0);
@@ -263,13 +273,19 @@ export default function App() {
     !ENV_API_KEY || ENV_API_KEY === 'your_google_places_api_key_here'
   );
   const [showVersionSignature, setShowVersionSignature] = useState<boolean>(false);
+  const [unlockedSecretGuide, setUnlockedSecretGuide] = useState<boolean>(false);
+  const [batterySaveMode, setBatterySaveMode] = useState<boolean>(false);
+  const [selectedBatteryStyle] = useState<BatteryStyle>('rb-neon');
   const apiKeyTapCountRef = useRef<number>(0);
   const apiKeyTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const guideComboRef = useRef<number[]>([]);
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loadingLocation, setLoadingLocation] = useState<boolean>(false);
   const [loadingPlaces, setLoadingPlaces] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryAction, setRetryAction] = useState<(() => void) | null>(null);
+  const [thinkingPhrase, setThinkingPhrase] = useState<string>('Thinking about this place...');
 
   const [pinnedOrigin, setPinnedOrigin] = useState<Coordinates | null>(null);
   const [pinnedDestination, setPinnedDestination] = useState<Coordinates | null>(null);
@@ -495,6 +511,16 @@ export default function App() {
       : (location ?? (await refreshLocation()));
     if (!coords) return;
     await searchRestaurants(coords, parsedRadiusKm, apiKey, selectedCategories);
+  };
+
+  const handleRouteToPlace = async (place: Restaurant) => {
+    const origin = useManualCoords
+      ? parseManualCoords()
+      : (location ?? (await refreshLocation()));
+    if (!origin) return;
+
+    const url = `https://www.google.com/maps/dir/?api=1&origin=${origin.latitude},${origin.longitude}&destination=${place.location.latitude},${place.location.longitude}&travelmode=walking`;
+    await Linking.openURL(url);
   };
 
   const handlePresetPress = async (km: number) => {
@@ -795,6 +821,21 @@ export default function App() {
     setIsSpeaking(false);
   }, [guidePlayer]);
 
+  useEffect(() => {
+    if (screen !== 'home') return;
+    setMonumentStory(null);
+    setArrivedBanner(null);
+    setFollowUpInput('');
+    setLoadingStory(false);
+    setLoadingFollowUp(false);
+    setIsTrackingRoute(false);
+    setNearestMonument(null);
+    setRetryAction(null);
+    alertedMonumentIdsRef.current.clear();
+    prefetchedGuidesRef.current.clear();
+    stopStoryAudio();
+  }, [screen, stopStoryAudio]);
+
   const speakStory = useCallback(
     async (text: string, preloadedAudioUri?: string, overrideVoiceId?: string) => {
       stopStoryAudio();
@@ -906,7 +947,11 @@ export default function App() {
 
   const triggerMonumentGuide = useCallback(
     async (monument: Restaurant) => {
+      const guide = monument.isPostcardMustSee ? getGuideById('worm') : selectedGuide;
+      setThinkingPhrase(getGuideThinkingPhrase(guide));
       setLoadingStory(true);
+      setError(null);
+      setRetryAction(null);
       try {
         const { text, audioUri } = await prefetchMonumentGuide(monument);
         setMonumentStory({
@@ -917,19 +962,20 @@ export default function App() {
           isPostcard: Boolean(monument.isPostcardMustSee),
         });
         setFollowUpInput('');
-        const voice = monument.isPostcardMustSee
-          ? getGuideById('worm').voiceId
-          : selectedGuide.voiceId;
-        void speakStory(text, audioUri, voice);
+        void speakStory(text, audioUri, guide.voiceId);
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Could not generate Gemini monument story.'
+          err instanceof Error ? err.message : 'The guide could not recall this place right now.'
         );
+        setRetryAction(() => () => {
+          prefetchedGuidesRef.current.delete(monument.id);
+          void triggerMonumentGuide(monument);
+        });
       } finally {
         setLoadingStory(false);
       }
     },
-    [prefetchMonumentGuide, speakStory]
+    [prefetchMonumentGuide, speakStory, selectedGuide]
   );
 
   const handleAskFollowUp = async () => {
@@ -938,14 +984,15 @@ export default function App() {
       geminiApiKey.trim() && geminiApiKey.trim() !== 'your_gemini_api_key_here'
         ? geminiApiKey
         : apiKey;
+    const activeGuideForStory = monumentStory.isPostcard
+      ? getGuideById('worm')
+      : selectedGuide;
 
+    setThinkingPhrase(getGuideThinkingPhrase(activeGuideForStory));
     setLoadingFollowUp(true);
     setError(null);
+    setRetryAction(null);
     try {
-      const activeGuideForStory = monumentStory.isPostcard
-        ? getGuideById('worm')
-        : selectedGuide;
-
       const answer = await answerMonumentFollowUp({
         monumentName: monumentStory.name,
         address: monumentStory.address,
@@ -974,7 +1021,10 @@ export default function App() {
       setFollowUpInput('');
       void speakStory(answer, preloadedAudioUri, activeGuideForStory.voiceId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to answer follow-up question.');
+      setError(err instanceof Error ? err.message : 'Could not answer your question right now.');
+      setRetryAction(() => () => {
+        void handleAskFollowUp();
+      });
     } finally {
       setLoadingFollowUp(false);
     }
@@ -1220,12 +1270,43 @@ export default function App() {
               secureTextEntry
               style={styles.input}
             />
+            <View style={[styles.routePointHeader, { marginTop: 12, marginBottom: 0 }]}>
+              <Text style={[styles.label, { marginBottom: 0 }]}>
+                Battery Save (no tilt/glitter)
+              </Text>
+              <Pressable
+                onPress={() => setBatterySaveMode((prev) => !prev)}
+                style={[styles.presetChip, batterySaveMode && styles.presetChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.presetChipText,
+                    batterySaveMode && styles.presetChipTextActive,
+                  ]}
+                >
+                  {batterySaveMode ? 'ON' : 'OFF'}
+                </Text>
+              </Pressable>
+            </View>
           </View>
         ) : null}
 
         {error ? (
           <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
+            <Text style={[styles.errorText, { flex: 1 }]}>{error}</Text>
+            {retryAction ? (
+              <Pressable
+                onPress={() => {
+                  const fn = retryAction;
+                  setRetryAction(null);
+                  setError(null);
+                  fn();
+                }}
+                style={styles.retryBtn}
+              >
+                <Text style={styles.retryBtnText}>RETRY</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
@@ -1287,6 +1368,7 @@ export default function App() {
 
             <DynamicGuideButton
               selectedGuide={selectedGuide}
+              includeSecret={unlockedSecretGuide}
               onPress={() => {
                 setGuidesReturnTo('home');
                 navigateTo('guides');
@@ -1297,12 +1379,34 @@ export default function App() {
         ) : screen === 'guides' ? (
           <ScrollView contentContainerStyle={styles.homeContent} showsVerticalScrollIndicator={false}>
             <Text style={styles.homePrompt}>CHOOSE YOUR WALKING GUIDE</Text>
-            {GUIDES.map((guide) => {
+            {unlockedSecretGuide ? (
+              <View style={[styles.versionBanner, { marginTop: 0, marginBottom: 12 }]}>
+                <Text style={styles.versionBannerText}>
+                  SECRET UNLOCKED: ENERGY VAMPIRE
+                </Text>
+              </View>
+            ) : null}
+            {GUIDES.filter((g) => !g.secret || unlockedSecretGuide).map((guide, idx) => {
               const active = guide.id === selectedGuideId;
               return (
                 <Pressable
                   key={guide.id}
                   onPress={() => {
+                    const nextCombo = [...guideComboRef.current, idx + 1].slice(-4);
+                    guideComboRef.current = nextCombo;
+                    const justUnlocked =
+                      !unlockedSecretGuide &&
+                      nextCombo.length === 4 &&
+                      nextCombo[0] === 2 &&
+                      nextCombo[1] === 5 &&
+                      nextCombo[2] === 1 &&
+                      nextCombo[3] === 1;
+
+                    if (justUnlocked) {
+                      setUnlockedSecretGuide(true);
+                      return;
+                    }
+
                     setSelectedGuideId(guide.id);
                     prefetchedGuidesRef.current.clear();
                     setRoutePoiFilterId('guide');
@@ -1317,7 +1421,6 @@ export default function App() {
                         // ignore audio playback errors
                       }
                     }
-                    navigateTo(guidesReturnTo, 'back');
                   }}
                   style={[styles.guideCard, active && styles.guideCardActive]}
                 >
@@ -1343,7 +1446,11 @@ export default function App() {
             })}
           </ScrollView>
         ) : screen === 'explore' ? (
-          <>
+          <ImageBackground
+            source={getGuideBackground(selectedGuide.avatarKey)}
+            resizeMode="repeat"
+            style={styles.cobbleBg}
+          >
             {useManualCoords ? (
               <View style={styles.coordsBox}>
                 <Text style={styles.label}>Manual coordinates</Text>
@@ -1373,6 +1480,26 @@ export default function App() {
             ) : null}
 
         <View style={styles.controlsCard}>
+          <Pressable
+            onPress={() => {
+              setGuidesReturnTo('explore');
+              navigateTo('guides');
+            }}
+            style={styles.exploreGuideBar}
+          >
+            <Image
+              source={getGuideAvatar(selectedGuide.avatarKey)}
+              style={styles.discoveryGuideAvatar}
+              resizeMode="contain"
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.exploreGuideName}>GUIDE: {selectedGuide.name.toUpperCase()}</Text>
+              <Text style={styles.exploreGuideSub} numberOfLines={1}>
+                Tap to switch guide • {selectedGuide.poiLabel}
+              </Text>
+            </View>
+          </Pressable>
+
           <Text style={styles.label}>Place types</Text>
           <View style={styles.presetRow}>
             {PLACE_CATEGORIES.map((category) => {
@@ -1440,7 +1567,13 @@ export default function App() {
           <FlatList
             data={restaurants}
             keyExtractor={(item) => item.id}
-            renderItem={({ item }) => <RestaurantCard restaurant={item} theme={theme} />}
+            renderItem={({ item }) => (
+              <RestaurantCard
+                restaurant={item}
+                theme={theme}
+                onRouteThere={() => void handleRouteToPlace(item)}
+              />
+            )}
             contentContainerStyle={
               restaurants.length === 0 ? styles.emptyContainer : styles.listContent
             }
@@ -1466,7 +1599,7 @@ export default function App() {
             }
           />
         )}
-          </>
+          </ImageBackground>
         ) : (
           <ImageBackground
             source={getGuideBackground(selectedGuide.avatarKey)}
@@ -1605,8 +1738,10 @@ export default function App() {
 
                 {loadingStory ? (
                   <View style={styles.storyCard}>
-                    <Text style={styles.storyHeader}>GEMINI AUDIO GUIDE</Text>
-                    <Text style={styles.storyText}>Generating monument story...</Text>
+                    <Text style={styles.storyHeader}>
+                      {selectedGuide.name.toUpperCase()}
+                    </Text>
+                    <PixelFollowUpLoader theme={theme} phrase={thinkingPhrase} />
                   </View>
                 ) : monumentStory ? (
                   <View style={styles.storyCard}>
@@ -1653,7 +1788,9 @@ export default function App() {
                         {monumentStory.text}
                       </Text>
                     </View>
-                    {loadingFollowUp ? <PixelFollowUpLoader theme={theme} /> : null}
+                    {loadingFollowUp ? (
+                      <PixelFollowUpLoader theme={theme} phrase={thinkingPhrase} />
+                    ) : null}
                     <View style={styles.followUpRow}>
                       <TextInput
                         value={followUpInput}
@@ -1984,6 +2121,8 @@ export default function App() {
                               index={idx}
                               active={active}
                               theme={theme}
+                              batterySave={batterySaveMode}
+                              batteryStyle={selectedBatteryStyle}
                               onToggle={() => handleToggleMonument(m.id)}
                               onInspect={() => setInspectedPoi(m)}
                               onDiscard={() => handleDiscardPoi(m.id)}
@@ -2110,6 +2249,11 @@ export default function App() {
       <CloudRevealOverlay
         visible={showClouds}
         onComplete={() => setShowClouds(false)}
+        theme={theme}
+      />
+      <RadarRevealOverlay
+        visible={showRadar}
+        onComplete={() => setShowRadar(false)}
         theme={theme}
       />
 
@@ -2539,6 +2683,27 @@ function createStyles(theme: ThemeColors) {
     height: 24,
     borderWidth: 1.5,
     borderColor: theme.ink,
+  },
+  exploreGuideBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingBottom: 10,
+    marginBottom: 10,
+    borderBottomWidth: 2,
+    borderBottomColor: theme.paperFold,
+  },
+  exploreGuideName: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.ink,
+  },
+  exploreGuideSub: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 10,
+    color: theme.inkMuted,
+    marginTop: 1,
   },
   guideBtnHeader: {
     flexDirection: 'row',
@@ -3202,12 +3367,28 @@ function createStyles(theme: ThemeColors) {
     letterSpacing: 0.5,
   },
   errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
     backgroundColor: theme.terracottaLight,
     borderColor: theme.ink,
     borderWidth: 2,
     borderRadius: 0,
     padding: 12,
     marginBottom: 12,
+  },
+  retryBtn: {
+    backgroundColor: theme.terracotta,
+    borderWidth: 2,
+    borderColor: theme.ink,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  retryBtnText: {
+    fontFamily: PAPER_FONTS.mono,
+    fontSize: 11,
+    fontWeight: '700',
+    color: theme.onAccent,
   },
   errorText: {
     fontFamily: PAPER_FONTS.mono,

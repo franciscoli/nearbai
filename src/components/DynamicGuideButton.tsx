@@ -14,10 +14,16 @@ import { PAPER_COLORS, PAPER_FONTS } from '../theme/paperMap';
 
 interface DynamicGuideButtonProps {
   selectedGuide: GuideProfile;
+  includeSecret?: boolean;
   onPress: () => void;
 }
 
-export function DynamicGuideButton({ selectedGuide, onPress }: DynamicGuideButtonProps) {
+export function DynamicGuideButton({
+  selectedGuide,
+  includeSecret = false,
+  onPress,
+}: DynamicGuideButtonProps) {
+  const visibleGuides = GUIDES.filter((g) => !g.secret || includeSecret);
   const [cycleIndex, setCycleIndex] = useState(0);
   const bgFade = useRef(new Animated.Value(0)).current;
   const bgX = useRef(new Animated.Value(0)).current;
@@ -82,7 +88,7 @@ export function DynamicGuideButton({ selectedGuide, onPress }: DynamicGuideButto
         ]),
       ]).start(({ finished }) => {
         if (!finished || !mounted) return;
-        setCycleIndex((prev) => (prev + 1) % GUIDES.length);
+        setCycleIndex((prev) => (prev + 1) % visibleGuides.length);
         timeoutId = setTimeout(animateNext, 80);
       });
     };
@@ -95,7 +101,7 @@ export function DynamicGuideButton({ selectedGuide, onPress }: DynamicGuideButto
     };
   }, [bgFade, bgX, bgY]);
 
-  const previewGuide = GUIDES[cycleIndex] ?? selectedGuide;
+  const previewGuide = visibleGuides[cycleIndex % visibleGuides.length] ?? selectedGuide;
 
   return (
     <Pressable

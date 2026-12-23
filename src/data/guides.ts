@@ -5,12 +5,28 @@ import guidesJson from './guides.json';
 export interface GuideProfile {
   id: string;
   name: string;
+  secret?: boolean;
   tagline: string;
   poiLabel: string;
   routeTextQuery: string;
   avatarKey: string;
   voiceId?: string;
+  thinkingPhrases?: string[];
   personaPrompt: string;
+}
+
+const DEFAULT_THINKING_PHRASES = [
+  'Thinking about this place...',
+  'Remembering this spot...',
+  'Let me recall...',
+];
+
+export function getGuideThinkingPhrase(guide: GuideProfile): string {
+  const pool =
+    guide.thinkingPhrases && guide.thinkingPhrases.length > 0
+      ? guide.thinkingPhrases
+      : DEFAULT_THINKING_PHRASES;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 const AVATAR_MAP: Record<string, ImageSourcePropType> = {
@@ -21,6 +37,7 @@ const AVATAR_MAP: Record<string, ImageSourcePropType> = {
   artist: require('../../assets/guides/artist.png'),
   owl: require('../../assets/guides/owl.png'),
   worm: require('../../assets/guides/worm.png'),
+  'energy-vampire': require('../../assets/guides/energy-vampire.png'),
 };
 
 const TALK_AVATAR_MAP: Record<string, ImageSourcePropType> = {
@@ -31,6 +48,7 @@ const TALK_AVATAR_MAP: Record<string, ImageSourcePropType> = {
   artist: require('../../assets/guides/artist_talk.png'),
   owl: require('../../assets/guides/owl_talk.png'),
   worm: require('../../assets/guides/worm_talk.png'),
+  'energy-vampire': require('../../assets/guides/energy-vampire_talk.png'),
 };
 
 const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
@@ -41,6 +59,7 @@ const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
   artist: require('../../assets/backgrounds/canvas-grid-bg.png'),
   owl: require('../../assets/backgrounds/starry-sky-bg.png'),
   worm: require('../../assets/backgrounds/worm-map-bg.png'),
+  'energy-vampire': require('../../assets/backgrounds/beige-office-bg.png'),
 };
 
 export interface GuideIcon {
@@ -88,11 +107,15 @@ const GUIDE_ICONS_MAP: Record<string, GuideIcon[]> = {
     { id: 'big-ben', label: 'Big Ben', src: require('../../assets/monuments/big-ben.png') },
     { id: 'dom-luis', label: 'Dom Luis I', src: require('../../assets/monuments/dom-luis-bridge.png') },
   ],
+  'energy-vampire': [
+    { id: 'coffee', label: 'Coffee Shop', src: require('../../assets/icons/coffee.png') },
+    { id: 'croissant', label: 'Cafe', src: require('../../assets/icons/croissant.png') },
+  ],
 };
 
 interface GuideAudioSet {
   regular: AudioSource[];
-  legendary: AudioSource;
+  legendary?: AudioSource;
 }
 
 const INTRO_AUDIO_MAP: Record<string, GuideAudioSet> = {
@@ -165,6 +188,15 @@ const INTRO_AUDIO_MAP: Record<string, GuideAudioSet> = {
     ],
     legendary: require('../../assets/guides/audio/worm_l.mp3'),
   },
+  'energy-vampire': {
+    regular: [
+      require('../../assets/guides/audio/colin_0.mp3'),
+      require('../../assets/guides/audio/colin_1.mp3'),
+      require('../../assets/guides/audio/colin_2.mp3'),
+      require('../../assets/guides/audio/colin_3.mp3'),
+      require('../../assets/guides/audio/colin_4.mp3'),
+    ],
+  },
 };
 
 export const GUIDES: GuideProfile[] = guidesJson;
@@ -188,7 +220,7 @@ export function getGuideIcons(avatarKey: string): GuideIcon[] {
 export function getGuideIntroAudio(avatarKey: string): AudioSource | null {
   const audioSet = INTRO_AUDIO_MAP[avatarKey];
   if (!audioSet) return null;
-  if (Math.random() < 0.01) {
+  if (audioSet.legendary && Math.random() < 0.01) {
     return audioSet.legendary;
   }
   const idx = Math.floor(Math.random() * audioSet.regular.length);
