@@ -3,7 +3,7 @@
     "name": "nearbai",
     "slug": "nearby-restaurants",
     "owner": "tilhoss-team",
-    "version": "0.1.3",
+    "version": "0.1.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

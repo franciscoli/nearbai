@@ -23,6 +23,16 @@ const AVATAR_MAP: Record<string, ImageSourcePropType> = {
   worm: require('../../assets/guides/worm.png'),
 };
 
+const TALK_AVATAR_MAP: Record<string, ImageSourcePropType> = {
+  'tour-guide': require('../../assets/guides/tour-guide_talk.png'),
+  'history-professor': require('../../assets/guides/history-professor_talk.png'),
+  chef: require('../../assets/guides/chef_talk.png'),
+  'disco-dancer': require('../../assets/guides/disco-dancer_talk.png'),
+  artist: require('../../assets/guides/artist_talk.png'),
+  owl: require('../../assets/guides/owl_talk.png'),
+  worm: require('../../assets/guides/worm_talk.png'),
+};
+
 const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
   'tour-guide': require('../../assets/cobblestone-bg.png'),
   'history-professor': require('../../assets/backgrounds/parchment-scrolls-bg.png'),
@@ -150,6 +160,8 @@ const INTRO_AUDIO_MAP: Record<string, GuideAudioSet> = {
       require('../../assets/guides/audio/worm_0.mp3'),
       require('../../assets/guides/audio/worm_1.mp3'),
       require('../../assets/guides/audio/worm_2.mp3'),
+      require('../../assets/guides/audio/worm_3.mp3'),
+      require('../../assets/guides/audio/worm_4.mp3'),
     ],
     legendary: require('../../assets/guides/audio/worm_l.mp3'),
   },
@@ -159,6 +171,10 @@ export const GUIDES: GuideProfile[] = guidesJson;
 
 export function getGuideAvatar(avatarKey: string): ImageSourcePropType {
   return AVATAR_MAP[avatarKey] ?? AVATAR_MAP['tour-guide'];
+}
+
+export function getGuideTalkingAvatar(avatarKey: string): ImageSourcePropType {
+  return TALK_AVATAR_MAP[avatarKey] ?? TALK_AVATAR_MAP['tour-guide'];
 }
 
 export function getGuideBackground(avatarKey: string): ImageSourcePropType {

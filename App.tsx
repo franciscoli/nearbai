@@ -38,6 +38,7 @@ import {
   getGuideById,
   getGuideIcons,
   getGuideIntroAudio,
+  getGuideTalkingAvatar,
 } from './src/data/guides';
 import { synthesizeMonumentSpeech } from './src/services/elevenLabsApi';
 import {
@@ -95,6 +96,111 @@ function parseCoordPair(latRaw: string, lonRaw: string): Coordinates | null {
     return null;
   }
   return { latitude: lat, longitude: lon };
+}
+
+function TalkingGuideAvatar({
+  avatarKey,
+  isSpeaking,
+  theme,
+}: {
+  avatarKey: string;
+  isSpeaking: boolean;
+  theme: ThemeColors;
+}) {
+  const [mouthOpen, setMouthOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isSpeaking) {
+      setMouthOpen(false);
+      return;
+    }
+    const interval = setInterval(() => {
+      setMouthOpen((prev) => !prev);
+    }, 170);
+    return () => clearInterval(interval);
+  }, [isSpeaking]);
+
+  return (
+    <View
+      style={{
+        width: 58,
+        height: 58,
+        borderWidth: 2,
+        borderColor: theme.ink,
+        backgroundColor: theme.parchment,
+      }}
+    >
+      <Image
+        source={mouthOpen ? getGuideTalkingAvatar(avatarKey) : getGuideAvatar(avatarKey)}
+        style={{ width: '100%', height: '100%' }}
+        resizeMode="contain"
+      />
+    </View>
+  );
+}
+
+function PixelFollowUpLoader({ theme }: { theme: ThemeColors }) {
+  const stepAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(stepAnim, {
+        toValue: 3,
+        duration: 900,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [stepAnim]);
+
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 10,
+        padding: 8,
+        backgroundColor: theme.paperFold,
+        borderWidth: 2,
+        borderColor: theme.ink,
+      }}
+    >
+      {[0, 1, 2].map((i) => {
+        const translateY = stepAnim.interpolate({
+          inputRange: [i - 0.5, i, i + 0.5, i + 1],
+          outputRange: [0, -5, 0, 0],
+          extrapolate: 'clamp',
+        });
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              width: 9,
+              height: 9,
+              backgroundColor: i === 1 ? theme.terracotta : theme.forest,
+              borderWidth: 1.5,
+              borderColor: theme.ink,
+              transform: [{ translateY }],
+            }}
+          />
+        );
+      })}
+      <Text
+        style={{
+          fontFamily: PAPER_FONTS.mono,
+          fontSize: 10,
+          fontWeight: '700',
+          color: theme.ink,
+          letterSpacing: 0.5,
+        }}
+      >
+        GENERATING VOICE & REPLY...
+      </Text>
+    </View>
+  );
 }
 
 export default function App() {
@@ -849,9 +955,24 @@ export default function App() {
         question: followUpInput,
         apiKey: effectiveGeminiKey,
       });
+
+      let preloadedAudioUri: string | undefined;
+      const trimmedElevenKey = elevenLabsApiKey.trim();
+      if (trimmedElevenKey && trimmedElevenKey !== 'your_eleven_labs_api_key_here') {
+        try {
+          preloadedAudioUri = await synthesizeMonumentSpeech({
+            text: answer,
+            apiKey: trimmedElevenKey,
+            voiceId: activeGuideForStory.voiceId,
+          });
+        } catch {
+          // Will fall back to device voice in speakStory
+        }
+      }
+
       setMonumentStory((prev) => (prev ? { ...prev, text: answer } : null));
       setFollowUpInput('');
-      void speakStory(answer, undefined, activeGuideForStory.voiceId);
+      void speakStory(answer, preloadedAudioUri, activeGuideForStory.voiceId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to answer follow-up question.');
     } finally {
@@ -1522,7 +1643,17 @@ export default function App() {
                         </Pressable>
                       </View>
                     </View>
-                    <Text style={styles.storyText}>{monumentStory.text}</Text>
+                    <View style={styles.storyBodyRow}>
+                      <TalkingGuideAvatar
+                        avatarKey={monumentStory.isPostcard ? 'worm' : selectedGuide.avatarKey}
+                        isSpeaking={isSpeaking}
+                        theme={theme}
+                      />
+                      <Text style={[styles.storyText, { flex: 1, marginTop: 0 }]}>
+                        {monumentStory.text}
+                      </Text>
+                    </View>
+                    {loadingFollowUp ? <PixelFollowUpLoader theme={theme} /> : null}
                     <View style={styles.followUpRow}>
                       <TextInput
                         value={followUpInput}
@@ -2850,6 +2981,12 @@ function createStyles(theme: ThemeColors) {
     color: theme.forest,
     textTransform: 'uppercase',
     letterSpacing: 0.6,
+  },
+  storyBodyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 8,
   },
   storyText: {
     fontFamily: PAPER_FONTS.mono,

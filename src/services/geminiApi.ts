@@ -119,7 +119,7 @@ export async function generateMonumentStory({
     personaPrompt?.trim() ||
     'You are a friendly walking tour guide. Share what makes this place special and one detail to look for right now.';
 
-  const prompt = `${roleInstruction}\nA traveler has just arrived at this spot. Speak in character in a calm, narrative storytelling style (2-3 sentences, max 75 words), weaving in the history and origin of the place when known.\n\n${contextLines}`;
+  const prompt = `${roleInstruction}\nA traveler has just arrived at this spot. Speak in character in a calm, narrative storytelling style (2-3 sentences, max 75 words), weaving in the history and origin of the place when known. Output ONLY natural spoken dialogue—never include stage directions, actions in asterisks (like *tips cap*), or sound effects.\n\n${contextLines}`;
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
     trimmedKey
@@ -146,6 +146,8 @@ export async function generateMonumentStory({
   const text = data.candidates?.[0]?.content?.parts
     ?.map((p) => p.text ?? '')
     .join('')
+    .replace(/\*[^*]+\*/g, '')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 
   if (!text) {
@@ -199,7 +201,7 @@ export async function answerMonumentFollowUp({
     personaPrompt?.trim() ||
     'You are a friendly, down-to-earth local walking guide.';
 
-  const prompt = `${roleInstruction}\nThe traveler has a follow-up question: "${trimmedQuestion}"\nAnswer in character in a calm, narrative storytelling style (2-3 sentences, max 80 words).\n\n${contextLines}`;
+  const prompt = `${roleInstruction}\nThe traveler has a follow-up question: "${trimmedQuestion}"\nAnswer in character in a calm, narrative storytelling style (2-3 sentences, max 80 words). Output ONLY natural spoken dialogue—never include stage directions or actions in asterisks.\n\n${contextLines}`;
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
     trimmedKey
@@ -226,6 +228,8 @@ export async function answerMonumentFollowUp({
   const text = data.candidates?.[0]?.content?.parts
     ?.map((p) => p.text ?? '')
     .join('')
+    .replace(/\*[^*]+\*/g, '')
+    .replace(/\s{2,}/g, ' ')
     .trim();
 
   if (!text) {
