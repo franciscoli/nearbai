@@ -131,14 +131,13 @@ function TalkingGuideAvatar({
         borderWidth: 2,
         borderColor: theme.ink,
         backgroundColor: theme.parchment,
-        position: 'relative',
+        overflow: 'hidden',
       }}
     >
       <Image
         source={getGuideAvatar(avatarKey)}
-        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}
+        style={{ position: 'absolute', top: 0, left: 0, width: 54, height: 54 }}
         resizeMode="contain"
-        fadeDuration={0}
       />
       <Image
         source={getGuideTalkingAvatar(avatarKey)}
@@ -146,12 +145,11 @@ function TalkingGuideAvatar({
           position: 'absolute',
           top: 0,
           left: 0,
-          width: '100%',
-          height: '100%',
+          width: 54,
+          height: 54,
           opacity: mouthOpen ? 1 : 0,
         }}
         resizeMode="contain"
-        fadeDuration={0}
       />
     </View>
   );
@@ -1358,7 +1356,7 @@ export default function App() {
         {screen === 'home' ? (
           <ImageBackground
             source={getGuideBackground(selectedGuide.avatarKey)}
-            resizeMode="repeat"
+            resizeMode={isOwl ? 'cover' : 'repeat'}
             style={styles.cobbleBg}
           >
           <ScrollView contentContainerStyle={styles.homeContent} showsVerticalScrollIndicator={false}>
@@ -1484,7 +1482,7 @@ export default function App() {
         ) : screen === 'explore' ? (
           <ImageBackground
             source={getGuideBackground(selectedGuide.avatarKey)}
-            resizeMode="repeat"
+            resizeMode={isOwl ? 'cover' : 'repeat'}
             style={styles.cobbleBg}
           >
             {useManualCoords ? (
@@ -1655,7 +1653,7 @@ export default function App() {
         ) : (
           <ImageBackground
             source={getGuideBackground(selectedGuide.avatarKey)}
-            resizeMode="repeat"
+            resizeMode={isOwl ? 'cover' : 'repeat'}
             style={styles.cobbleBg}
           >
           <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>

@@ -57,7 +57,7 @@ const BACKGROUND_MAP: Record<string, ImageSourcePropType> = {
   chef: require('../../assets/backgrounds/kitchen-tile-bg.png'),
   'disco-dancer': require('../../assets/backgrounds/disco-floor-bg.png'),
   artist: require('../../assets/backgrounds/canvas-grid-bg.png'),
-  owl: require('../../assets/backgrounds/starry-sky-bg.png'),
+  owl: require('../../assets/backgrounds/owl-landscape-bg.png'),
   worm: require('../../assets/backgrounds/worm-map-bg.png'),
   'energy-vampire': require('../../assets/backgrounds/beige-office-bg.png'),
 };
